@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
 from app.auth.jwt_handler import create_access_token
+from app.auth.rate_limit import login_rate_limiter
 from app.auth.security import hash_password, verify_password
 from app.database import get_db
 from app.models.user import User
@@ -45,15 +46,28 @@ def register(user_data: UserCreate, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-def login(user_data: UserLogin, db: Session = Depends(get_db)):
+def login(user_data: UserLogin, request: Request, db: Session = Depends(get_db)):
+    client_ip = request.client.host if request.client else "unknown"
+
+    retry_after = login_rate_limiter.retry_after(client_ip, user_data.email)
+    if retry_after is not None:
+        minutes = max(1, -(-retry_after // 60))
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many failed login attempts. Try again in {minutes} min.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     user = db.query(User).filter(User.email == user_data.email).first()
     if not user or not verify_password(user_data.password, user.password):
+        login_rate_limiter.register_failure(client_ip, user_data.email)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    login_rate_limiter.register_success(client_ip, user_data.email)
     return _auth_payload(user)
 
 

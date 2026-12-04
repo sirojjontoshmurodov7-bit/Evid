@@ -10,6 +10,7 @@ const state = {
     authMode: "login",
     toastTimer: null,
     playerCleanup: null,
+    demoMode: false,
 };
 
 const root = document.getElementById("app-root");
@@ -213,6 +214,10 @@ function getSessionName() {
 
 
 function saveToken(token) {
+    if (token !== state.token) {
+        // Lesson links depend on who asks, so cached course details are stale now.
+        state.courseDetails = {};
+    }
     state.token = token;
     if (token) {
         localStorage.setItem("evid_token", token);
@@ -296,7 +301,7 @@ async function loadCourseDetail(courseId, force = false) {
         return state.courseDetails[numericId];
     }
 
-    const detail = await api(`/api/courses/${numericId}`, { skipAuth: true });
+    const detail = await api(`/api/courses/${numericId}`);
     syncCourseDetail(detail);
     return detail;
 }
@@ -505,7 +510,9 @@ function lessonListMarkup(video, courseId, activeVideoId = null) {
             ? `${formatWatchPosition(record.watched_time)} gacha ko‘rilgan`
             : video.is_preview
                 ? "Preview"
-                : "Yangi dars";
+                : video.locked
+                    ? "Ko‘rish uchun login qiling"
+                    : "Yangi dars";
 
     return `
         <div class="lesson-item ${isActive ? "active" : ""}">
@@ -560,13 +567,14 @@ function renderLanding() {
                         </div>
                         <div class="hero-metrics">
                             <div class="metric-tile"><strong>Login</strong><span>Progress saqlanadi</span></div>
-                            <div class="metric-tile"><strong>Guest</strong><span>Faqat ko‘rish</span></div>
+                            <div class="metric-tile"><strong>Guest</strong><span>Preview darslar</span></div>
                             <div class="metric-tile"><strong>Admin</strong><span>To‘liq boshqaruv</span></div>
                         </div>
+                        ${state.demoMode ? `
                         <div class="action-row">
                             <button class="soft-btn" type="button" data-action="quick-login-demo-student">Student demo</button>
                             <button class="soft-btn" type="button" data-action="quick-login-demo-admin">Admin demo</button>
-                        </div>
+                        </div>` : ""}
                     </aside>
                 </div>
             </section>
@@ -787,11 +795,22 @@ function renderLessonPage(course, video) {
                             <div><span class="eyebrow">${escapeHtml(course.title)}</span><h2>${escapeHtml(video.title)}</h2></div>
                             <button class="ghost-btn" type="button" data-route="/course/${course.id}">Kursga qaytish</button>
                         </div>
+                        ${video.video_url ? `
                         <div class="video-shell"><video id="lesson-player" controls playsinline preload="metadata" src="${escapeHtml(video.video_url)}"></video></div>
                         <div class="action-row" style="margin-top:18px">
                             <button id="save-progress-btn" class="primary-btn" type="button">Save Progress</button>
                             ${state.user ? `<button id="complete-video-btn" class="soft-btn" type="button">Tugatdim deb belgilash</button>` : `<button class="soft-btn" type="button" data-action="open-auth-login">Progressni saqlash uchun login qiling</button>`}
-                        </div>
+                        </div>` : `
+                        <div class="video-shell locked-lesson">
+                            <div class="locked-lesson-copy">
+                                <strong>Bu dars faqat ro‘yxatdan o‘tganlar uchun</strong>
+                                <p>Preview darslarni hamma ko‘ra oladi. Qolgan darslarni ko‘rish uchun login qiling yoki account oching.</p>
+                                <div class="action-row">
+                                    <button class="primary-btn" type="button" data-action="open-auth-login">Login qilish</button>
+                                    <button class="soft-btn" type="button" data-action="open-auth-register">Account ochish</button>
+                                </div>
+                            </div>
+                        </div>`}
                         <div class="summary-grid" style="margin-top:20px">
                             <article class="metric-card"><strong id="lesson-watch-time">${escapeHtml(savedRecord ? formatWatchPosition(savedRecord.watched_time) : "00:00")}</strong><span>Saqlangan joy</span></article>
                             <article class="metric-card"><strong id="lesson-watch-percent">${savedRecord?.completed ? "100%" : "0%"}</strong><span>Joriy video progressi</span></article>
@@ -819,7 +838,7 @@ function renderLessonPage(course, video) {
                             ${course.videos.map((item) => `
                                 <button type="button" class="curriculum-link ${item.id === video.id ? "active" : ""}" data-route="/course/${course.id}/video/${item.id}">
                                     <strong>${escapeHtml(item.position)}. ${escapeHtml(item.title)}</strong>
-                                    <span class="helper">${escapeHtml(getProgressRecord(item.id)?.completed ? "Tugatilgan" : getProgressRecord(item.id)?.watched_time ? `${formatWatchPosition(getProgressRecord(item.id).watched_time)} gacha ko‘rilgan` : formatDuration(item.duration))}</span>
+                                    <span class="helper">${escapeHtml(getProgressRecord(item.id)?.completed ? "Tugatilgan" : getProgressRecord(item.id)?.watched_time ? `${formatWatchPosition(getProgressRecord(item.id).watched_time)} gacha ko‘rilgan` : item.locked ? `${formatDuration(item.duration)} • login kerak` : formatDuration(item.duration))}</span>
                                 </button>
                             `).join("")}
                         </div>
@@ -1008,6 +1027,9 @@ function cleanupPlayer() {
 
 function bindLessonPage(course, video) {
     const player = document.getElementById("lesson-player");
+    if (!player) {
+        return;
+    }
     const saveButton = document.getElementById("save-progress-btn");
     const completeButton = document.getElementById("complete-video-btn");
     const savedRecord = getProgressRecord(video.id);
@@ -1181,8 +1203,8 @@ async function handleAction(action) {
         clearSession(false);
         return setRoute("/landing");
     }
-    if (action === "quick-login-demo-student") return quickLogin("demo@evid.uz", "demo12345");
-    if (action === "quick-login-demo-admin") return quickLogin("admin@evid.uz", "admin12345");
+    if (action === "quick-login-demo-student" && state.demoMode) return quickLogin("demo@evid.uz", "demo12345");
+    if (action === "quick-login-demo-admin" && state.demoMode) return quickLogin("admin@evid.uz", "admin12345");
 }
 
 
@@ -1347,12 +1369,26 @@ function bindGlobalEvents() {
 }
 
 
+async function loadServerMeta() {
+    try {
+        const meta = await api("/api/meta", { skipAuth: true });
+        state.demoMode = Boolean(meta?.demo_mode);
+    } catch (_) {
+        state.demoMode = false;
+    }
+    document.querySelectorAll("[data-demo-only]").forEach((element) => {
+        element.classList.toggle("hidden", !state.demoMode);
+    });
+}
+
+
 async function boot() {
     bindGlobalEvents();
     syncAuthModal();
     renderTopbar();
     root.innerHTML = renderLoadingView();
     try {
+        await loadServerMeta();
         await loadCourses();
         if (state.token) {
             await hydrateSession();

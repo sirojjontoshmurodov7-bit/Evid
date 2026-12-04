@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.config import CORS_ORIGINS, SEED_DEMO_DATA
 from app.database import Base, SessionLocal, engine
 from app.models.course import Course  # noqa: F401
 from app.models.progress import Progress  # noqa: F401
@@ -27,8 +28,9 @@ async def lifespan(_: FastAPI):
     (UPLOAD_DIR / "videos").mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(bind=engine)
 
-    with SessionLocal() as db:
-        seed_database(db)
+    if SEED_DEMO_DATA:
+        with SessionLocal() as db:
+            seed_database(db)
 
     yield
 
@@ -40,13 +42,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# The frontend is served from this app, so CORS is only needed for other
+# origins listed in CORS_ORIGINS. Auth uses a Bearer header, not cookies.
+if CORS_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=CORS_ORIGINS,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 app.include_router(auth.router)
 app.include_router(courses.router)
@@ -61,6 +66,12 @@ app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 @app.get("/health", tags=["System"])
 def health_check():
     return {"status": "ok", "product": "EViD"}
+
+
+@app.get("/api/meta", tags=["System"])
+def app_meta():
+    """Public flags the frontend needs before login."""
+    return {"demo_mode": SEED_DEMO_DATA}
 
 
 @app.get("/", include_in_schema=False)

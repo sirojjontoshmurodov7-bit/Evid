@@ -15,30 +15,13 @@ from app.models.video import Video
 from app.schemas.course import CourseCreate, CourseDetail
 from app.schemas.user import UserAdminUpdate, UserResponse
 from app.schemas.video import VideoCreate, VideoResponse
+from app.serializers import serialize_course_detail
 
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
 UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads" / "videos"
+UPLOAD_URL_PREFIX = "/uploads/videos/"
 ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".webm", ".ogg", ".mov"}
-
-
-def _course_payload(course: Course) -> CourseDetail:
-    return CourseDetail(
-        id=course.id,
-        slug=course.slug,
-        title=course.title,
-        category=course.category,
-        short_description=course.short_description,
-        description=course.description,
-        instructor_name=course.instructor_name,
-        level=course.level,
-        accent_color=course.accent_color,
-        estimated_hours=course.estimated_hours,
-        enrollment_count=course.enrollment_count,
-        video_count=len(course.videos),
-        created_at=course.created_at,
-        videos=[VideoResponse.model_validate(video) for video in course.videos],
-    )
 
 
 def _build_slug(title: str) -> str:
@@ -73,7 +56,25 @@ def _save_video_file(video_file: UploadFile) -> str:
     with destination.open("wb") as output:
         shutil.copyfileobj(video_file.file, output)
 
-    return f"/uploads/videos/{filename}"
+    return f"{UPLOAD_URL_PREFIX}{filename}"
+
+
+def _delete_uploaded_file(video_url: str | None) -> None:
+    """Delete the stored file behind an /uploads/videos/ URL, and nothing else.
+
+    The resolved path must sit directly inside UPLOAD_DIR, so values such as
+    "/uploads/videos/../../main.py" (possible in rows saved before URLs were
+    validated) can never remove files elsewhere.
+    """
+    if not video_url or not video_url.startswith(UPLOAD_URL_PREFIX):
+        return
+
+    upload_root = UPLOAD_DIR.resolve()
+    candidate = (upload_root / video_url[len(UPLOAD_URL_PREFIX):]).resolve()
+    if candidate.parent != upload_root or not candidate.is_file():
+        return
+
+    candidate.unlink()
 
 
 @router.get("/overview")
@@ -110,7 +111,7 @@ def create_course(
     db.add(course)
     db.commit()
     db.refresh(course)
-    return _course_payload(course)
+    return serialize_course_detail(course, can_watch_all=True)
 
 
 @router.delete("/courses/{course_id}")
@@ -124,10 +125,7 @@ def delete_course(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
 
     for video in course.videos:
-        if video.video_url and video.video_url.startswith("/uploads/videos/"):
-            file_path = Path(__file__).resolve().parent.parent / video.video_url.lstrip("/")
-            if file_path.exists():
-                file_path.unlink()
+        _delete_uploaded_file(video.video_url)
 
     db.delete(course)
     db.commit()
@@ -196,10 +194,7 @@ def delete_video(
     if not video:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video not found")
 
-    if video.video_url.startswith("/uploads/videos/"):
-        file_path = Path(__file__).resolve().parent.parent / video.video_url.lstrip("/")
-        if file_path.exists():
-            file_path.unlink()
+    _delete_uploaded_file(video.video_url)
 
     db.delete(video)
     db.commit()
