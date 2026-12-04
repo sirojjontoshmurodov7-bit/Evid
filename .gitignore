@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Virtual environment
+.venv/
+
+# Secrets and local data
+.env
+*.db
+app/uploads/videos/*
+!app/uploads/videos/.gitkeep
+
+# PyCharm
+.idea/

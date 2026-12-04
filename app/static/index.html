@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EViD | Smart Video Learning Platform</title>
+    <meta
+        name="description"
+        content="EViD - tartibli kurslar, video darslar, progress kuzatuvi va admin boshqaruvi bilan ishlaydigan aqlli online o'qish platformasi."
+    >
+    <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+    <div class="ambient ambient-three"></div>
+
+    <div class="site-shell">
+        <header class="topbar">
+            <button id="brand-link" class="brand" type="button">
+                <span class="brand-mark">E</span>
+                <span class="brand-copy">
+                    <strong>EViD</strong>
+                    <small>Video learning platform</small>
+                </span>
+            </button>
+
+            <nav id="topbar-nav" class="topbar-nav"></nav>
+            <div id="topbar-actions" class="topbar-actions"></div>
+        </header>
+
+        <main id="app-root" class="app-root">
+            <section class="loading-view">
+                <div class="loader"></div>
+                <p>Platforma yuklanmoqda...</p>
+            </section>
+        </main>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <div id="auth-modal" class="modal hidden" aria-hidden="true">
+        <div class="modal-overlay" data-close-modal="true"></div>
+        <div class="modal-card">
+            <button id="close-auth-modal" class="modal-close" type="button" aria-label="Modalni yopish">×</button>
+
+            <div class="modal-intro">
+                <span class="eyebrow">EViD account</span>
+                <h2>O‘qishni tizimli boshlang</h2>
+                <p>Login qilsangiz progress saqlanadi, guest modeda esa platformani erkin ko‘rib chiqasiz.</p>
+            </div>
+
+            <div class="auth-switch">
+                <button class="auth-tab active" data-auth-tab="login" type="button">Login</button>
+                <button class="auth-tab" data-auth-tab="register" type="button">Register</button>
+            </div>
+
+            <form id="auth-form" class="auth-form">
+                <label id="full-name-wrapper" class="field hidden">
+                    <span>To‘liq ism</span>
+                    <input id="auth-full-name" name="full_name" type="text" placeholder="Masalan, Sirojjon Aliyev">
+                </label>
+
+                <label class="field">
+                    <span>Email</span>
+                    <input id="auth-email" name="email" type="email" placeholder="siz@example.com" required>
+                </label>
+
+                <label class="field">
+                    <span>Parol</span>
+                    <input id="auth-password" name="password" type="password" placeholder="Kamida 6 ta belgi" required minlength="6">
+                </label>
+
+                <button id="auth-submit" class="primary-btn wide-btn" type="submit">Login qilish</button>
+            </form>
+
+            <div class="auth-shortcuts">
+                <button class="soft-btn" type="button" data-action="quick-login-demo-student">Demo student</button>
+                <button class="soft-btn" type="button" data-action="quick-login-demo-admin">Demo admin</button>
+            </div>
+
+            <div class="modal-footnote">
+                <strong>Demo login:</strong> demo@evid.uz / demo12345 yoki admin@evid.uz / admin12345
+            </div>
+        </div>
+    </div>
+
+    <script src="/assets/app.js" defer></script>
+</body>
+</html>
